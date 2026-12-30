@@ -91,7 +91,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 //# sourceMappingURL=exceljs.min.js.map
 </script><script>
 let research=new Map(),duplicates=0
-const norm=x=>String(x??'').toLowerCase().normalize('NFC').replace(/[ـ\u064b-\u0652]/g,'').trim().replace(/\s+/g,' ')
+const cleanText=x=>String(x??'').toLowerCase().normalize('NFC').replace(/[ـ\u064b-\u0652]/g,'').trim().replace(/\s+/g,' ')
+const norm=x=>cleanText(x).replace(/[أإآٱ]/g,'ا').replace(/ة(?=$|[^\p{L}\p{N}])/gu,'ه')
 function isBrand(q,t){return (' '+norm(q).replace(/[^\p{L}\p{N}]+/gu,' ')+' ').includes(' '+norm(t).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ')}
 async function kr(f){
 if(!f)return;busy++;ready()
@@ -105,7 +106,7 @@ let k=-1,i,v
 sh.eachRow(row=>{
 let a=row.values.map(x=>x?.result??x?.text??x)
 if(k<0){
-let h=a.map(x=>norm(x).replace(/[_-]/g,' '))
+let h=a.map(x=>cleanText(x).replace(/[_-]/g,' '))
 k=h.findIndex(x=>/^(keyword(s)?|primary keyword|query|الكلمة|كلمة|الكلمه المفتاحيه|الكلمة المفتاحية|الكلمات المفتاحية|الكلمات|الكلمة الرئيسية)$/i.test(x))
 i=h.findIndex(x=>/intent|نية|النية/.test(x));v=h.findIndex(x=>/volume|monthly searches|الفوليوم|حجم البحث|عمليات البحث|^sv$/.test(x));return}
 let q=String(a[k]??'').trim(),key=norm(q);if(!key||!q)return
@@ -165,11 +166,12 @@ let missing=r[1]==='اختفيت',fresh=r[1]==='بقيت تظهر',desc=[]
 if(missing)desc.push('غير موجودة في التصدير الحالي')
 else if(fresh)desc.push('أول ظهور في المقارنة')
 else{
-if(r[13]!==''&&r[13])desc.push((r[13]>0?'تقدمت ':'تراجعت ')+Math.abs(r[13])+' مركز')
+if(r[13]!==''&&r[13]&&Math.abs(r[13])<1)desc.push('تغيّر بسيط في متوسط المركز')
+else if(r[13]!==''&&r[13])desc.push((r[13]>0?'تقدمت ':'تراجعت ')+Math.abs(r[13])+' مركز')
 if(r[7])desc.push((r[7]>0?'زاد الظهور ':'قل الظهور ')+Math.abs(r[7]))
 if(r[10]!==''&&r[10])desc.push((r[10]>0?'زادت':'قلت')+' نسبة النقر '+Math.abs(r[10])+' نقطة')
 }
-let action=missing?'ابحث عنها في كونسول بنفس الفلاتر':fresh?'حدّد الصفحة التي ظهرت وتابعها':r[1]==='خسران'&&r[13]<0?'افحص الصفحة التي تراجعت وقارن أول 3 نتائج':r[1]==='خسران'&&r[10]<0?'راجع العنوان والمقتطف على الجوال':r[1]==='كسبت'&&r[10]>=0?'وثّق ما تحسّن وتابع المركز':r[23]
+let action=r[23]
 return [r[0],r[2],desc.join('، ')||'لا تغيّر ملحوظ',action,r[16],...more(r[0]),fresh?'':r[3],missing?'':r[4],fresh?'':r[5],missing?'':r[6],r[11]===''?'':+r[11].toFixed(2),r[12]===''?'':+r[12].toFixed(2),r[8],r[9],r[26]]}
 let split=[['مجموعة الكلمات','نقرات قبل','نقرات الآن','صافي النقرات','نقرات نقصت','نقرات زادت','عدد الكلمات']]
 function group(k,a){split.push([k,sum(a,3),sum(a,4),sum(a,2),-sum(a.filter(r=>r[2]<0),2),sum(a.filter(r=>r[2]>0),2),a.length])}
@@ -180,10 +182,10 @@ let net=split[1][3],report=terms.length?split.slice(2,4).map(x=>x[0]+' '+(x[3]>=
 $('insight').textContent='صافي الكلمات المصدرة '+(net>0?'+':'')+net+' نقرة　 •　'+report
 let lines=brief(rows,split);$('insight').textContent=lines.join('\n')
 for(let k in tables)delete tables[k]
-tables['ابدأ هنا']=[['السؤال','الإجابة'],['المقارنة',meta],...lines.map((x,i)=>[['الخلاصة','التفاصيل','ابدأ بإيه؟'][i],x]),['أين أبدأ؟','افتح خسران لمعرفة عدد النقرات المفقودة وحركة المركز والظهور. سجّل التنفيذ في خطة العمل.'],['ما معنى اختفيت؟','الكلمة غابت عن الملف الحالي. تأكد منها في كونسول قبل اعتبارها خسارة نهائية.'],['ما معنى زي ما انتا؟','عدد النقرات ثابت وقد يختلف المركز أو الظهور.'],['كيف أفهم المراكز؟','متوسط المركز في الفترة الحالية تقريبي. الرقم الأصغر أفضل.'],['هل أجمع التبويبات؟','اجمع الحالات الخمس فقط. المراكز والبراند والبحث تعرض نفس الكلمات من زوايا أخرى.'],['Keyword Research',has?'★ مطابقة لقائمة البحث. الأولوية للمطابقات ثم مقدار التغير. تكرار '+duplicates+'، احتفظنا بأعلى حجم بحث.':'لم يرفق ملف بحث كلمات.'],...notes.map(n=>['تنبيه',n])]
+tables['ابدأ هنا']=[['السؤال','الإجابة'],['المقارنة',meta],...lines.map((x,i)=>[['الخلاصة','التفاصيل','ابدأ بإيه؟'][i],x]),['أين أبدأ؟','افتح خسران لمعرفة عدد النقرات المفقودة وحركة المركز والظهور. سجّل التنفيذ في خطة العمل.'],['ما معنى اختفيت؟','الكلمة غابت عن الملف الحالي. تأكد منها في كونسول قبل اعتبارها خسارة نهائية.'],['ما معنى زي ما انتا؟','عدد النقرات ثابت وقد يختلف المركز أو الظهور.'],['كيف أفهم المراكز؟','متوسط المركز في الفترة الحالية تقريبي. الرقم الأصغر أفضل.'],['هل أجمع التبويبات؟','اجمع الحالات الخمس فقط. المراكز والبراند والبحث تعرض نفس الكلمات من زوايا أخرى.'],['Keyword Research',has?'★ مطابقة لقائمة البحث. في خطة العمل الأولوية أولًا ثم الكلمات المستهدفة داخل كل مستوى. تكرار '+duplicates+'، احتفظنا بأعلى حجم بحث.':'لم يرفق ملف بحث كلمات.'],...notes.map(n=>['تنبيه',n])]
 coverage(type);tables['مصدر التغير']=split
 for(let s of states)tables[s]=[short,...rows.filter(r=>r[1]===s).map(simpleRow)]
-let plan=saved['خطة العمل'],tasks=plan.slice(1).sort((a,b)=>rank(b[0])-rank(a[0]))
+let plan=saved['خطة العمل'],tasks=plan.slice(1).sort((a,b)=>a[1].localeCompare(b[1])||rank(b[0])-rank(a[0]))
 tables['خطة العمل']=[plan[0].concat(extras),...tasks.map(r=>r.concat(more(r[0])))]
 let baseMap=new Map(rows.map(r=>[r[0],r]))
 tables['خطة العمل'].forEach((r,i)=>{let v=baseMap.get(r[0]);r.push(...(i?[v[4],v[12],'','','','']:['نقرات الأساس','مركز الأساس','إيه اللي اتعدل؟','نقرات بعد','مركز بعد','النتيجة']))})
@@ -227,19 +229,28 @@ let source=null,meta='',rawKR=new Map(),extraNotes=[],labelA='',labelB=''
 const el=$('gsc')
 el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();loadOne(e.dataTransfer.files[0])}
 function metric(v){
-let s=norm(v)
+let s=cleanText(v)
 return /ctr|نسبة النقر|معدل النقر/.test(s)?'t':/clicks?|نقر/.test(s)?'c':/impressions?|ظهور/.test(s)?'i':/position|موضع|مركز|ترتيب/.test(s)?'p':''}
-function period(v){return norm(v).replace(/clicks?|impressions?|average position|position|ctr|نسبة النقر إلى الظهور|عدد النقرات|النقرات|مرات الظهور|متوسط موضع الإعلان|الموضع|متوسط الترتيب|متوسط المركز/gi,'').replace(/^[ :|–-]+|[ :|–-]+$/g,'').trim()}
+function period(v){return cleanText(v).replace(/clicks?|impressions?|average position|position|ctr|نسبة النقر إلى الظهور|عدد النقرات|النقرات|مرات الظهور|متوسط موضع الإعلان|الموضع|متوسط الترتيب|متوسط المركز/gi,'').replace(/^[ :|–-]+|[ :|–-]+$/g,'').trim()}
 function layout(h){
 let o={c:[],i:[],t:[],p:[]}
-h.forEach((v,i)=>{let m=metric(v);if(i&&m&&!/difference|diff\b|change|delta|الفرق|التغيّر|التغير/.test(norm(v)))o[m].push(i)})
+h.forEach((v,i)=>{let m=metric(v);if(i&&m&&!/difference|diff\b|change|delta|الفرق|التغيّر|التغير/.test(cleanText(v)))o[m].push(i)})
 return o}
-function dates(x){let m=x.match(/\d{4}[-\/]\d{1,2}[-\/]\d{1,2}|\d{1,2}[-\/]\d{1,2}[-\/]\d{4}/g)||[];return m}
-function dateOrder(x,y){let a=dates(x)[0],b=dates(y)[0];if(!a||!b)return -1
-let [u,v]=[a,b].map(t=>t.split(/[-\/]/).map(Number))
-if(u[0]>1000&&v[0]>1000){let d=(u[0]-v[0])*10000+(u[1]-v[1])*100+u[2]-v[2];return d?+(d<0):-1}
-if(u[2]>1000&&v[2]>1000){if(u[2]!==v[2])return +(u[2]<v[2]);if(u[0]===v[0]&&u[1]!==v[1])return +(u[1]<v[1]);if(u[1]===v[1]&&u[0]!==v[0])return +(u[0]<v[0])}
-return -1}
+function dates(x){return String(x).replace(/[٠-٩]/g,k=>k.charCodeAt(0)-1632).replace(/[\u200e\u200f]/g,'').match(/\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}|\d{1,2}[-\/.]\d{1,2}[-\/.](?:\d{4}|\d{2})(?!\d)/g)||[]}
+function dateOrder(x,y){
+let ranges=[dates(x),dates(y)]
+if(ranges.some(r=>!r.length))return -1
+function stamp(t,dayFirst){
+let [a,b,c]=t.split(/[-\/.]/).map(Number)
+let [yr,m,d]=a>=1000?[a,b,c]:[c<100?2000+c:c,dayFirst?b:a,dayFirst?a:b]
+let v=new Date(Date.UTC(yr,m-1,d))
+return v.getUTCFullYear()===yr&&v.getUTCMonth()===m-1&&v.getUTCDate()===d?+v:NaN}
+let answers=new Set
+for(let dayFirst of [false,true]){
+let [a,b]=ranges.map(r=>r.map(t=>stamp(t,dayFirst)))
+if([...a,...b].some(isNaN)||a[0]>a.at(-1)||b[0]>b.at(-1))continue
+answers.add(a[0]===b[0]?-1:+(b[0]>a[0]))}
+return answers.size===1?[...answers][0]:-1}
 function newest(x,y){
 let old=/previous|prior|preceding|السابق|الماضي قبل|قبلها/,cur=/current|الحالي/
 if(old.test(x)!==old.test(y))return +old.test(x)
@@ -310,7 +321,7 @@ let g=split[1][3],a=[g?'نقرات الكلمات في الملف '+(g>0?'زاد
 function change(x){return x===0?'ثابتة':(x>0?'زادت ':'قلّت ')+Math.abs(x)}
 if(split[2]?.[0]==='براند')a.push('نقرات البراند '+change(split[2][3])+'، والعامة '+change(split[3][3])+'.')
 let losses=rows.filter(r=>r[2]<0&&r[1]==='خسران').sort((x,y)=>x[2]-y[2]),r=losses[0]||rows.filter(x=>x[2]>0).sort((x,y)=>y[2]-x[2])[0]
-if(r)a.push((losses.length?'أكبر خسارة بين الكلمات المشتركة':'أكبر زيادة')+' «'+r[0]+'» '+Math.abs(r[2])+' نقرة. '+(losses.length?(r[13]<0?'راجع الصفحة اللي ترتيبها اتراجع.':r[10]<0?'راجع العنوان وشكل النتيجة.':'راجع الظهور في كونسول.'):''))
+if(r)a.push((losses.length?'أكبر خسارة بين الكلمات المشتركة':'أكبر زيادة')+' «'+r[0]+'» '+Math.abs(r[2])+' نقرة. '+(losses.length?r[23]:''))
 return a}
 const bucket=p=>!p?'—':p<=1?'1':p<=3?'1–3 (>1)':p<=10?'3–10 (>3)':p<=20?'10–20 (>10)':p<=50?'20–50 (>20)':p<=100?'50–100 (>50)':'>100'
 let busy=0,started=false
@@ -376,7 +387,8 @@ if(pot>=2)flags.push('فرصة CTR')
 if(I>i&&g<=0)flags.push('نمو ظهور دون نمو نقرات')
 let old=A.links.get(q)||[],now=B.links.get(q)||[],l=old[0]?.[0]||'',L=now[0]?.[0]||'',link=[l&&L&&l!==L?'تغيّر الرابط':'',new Set(now.map(x=>x[0])).size>1?'عدة روابط':''].filter(Boolean).join(' • ')
 let priority=g<=-5||pot>=10?'P1':g<=-2||pot>=3||link||I>=300&&P&&P>3&&P<=20?'P2':g<0||pot>=1||I>=100&&(!C||P>3&&P<=20)?'P3':'متابعة'
-let action=!b.has(q)?'تحقق من الفلاتر وظهور الصفحة في كونسول':link?'قارن نية البحث والروابط الظاهرة':dp!==''&&dp<=-1?'راجع الصفحة والمنافسين وتغيّر المركز':pot>=1||dt!==''&&dt<0?'افحص عنوان النتيجة والمقتطف على الجوال':I<i?'راجع الطلب والموسمية والفلاتر':P>3&&P<=20?'راجع تطابق المحتوى والربط الداخلي':'افحص نية البحث وشكل النتائج'
+let ctrReview=dt!==''&&dt<0&&Math.min(i,I)>=100&&-dt*I/100>=2
+let action=!b.has(q)?'تحقق من الفلاتر وظهور الصفحة في كونسول':link?'قارن نية البحث والروابط الظاهرة':!a.has(q)?'حدّد الصفحة التي ظهرت وتابعها':dp!==''&&dp<=-1?'راجع الصفحة والمنافسين وتغيّر المركز':ctrReview||pot>=2?'افحص عنوان النتيجة والمقتطف على الجوال':I<i&&I<=i*.9?'راجع الطلب والموسمية والفلاتر':P>3&&P<=20&&I>=100?'راجع تطابق المحتوى والربط الداخلي':g>0?'وثّق التحسن وتابع الأداء':'تابع الأداء قبل أي تعديل'
 let signal=flags.join(' • ')||status
 r.push(type(q),bucket(P),moves.join(' • '),signal,ref==null?'':round(ref),pot,priority,priority==='متابعة'?'راقب الأداء':action,I>=500?'كبيرة':I>=100?'متوسطة':'محدودة',l,L,link)
 if(priority!=='متابعة')plan.push([q,priority,signal,action,g,pot,L,'','لم يبدأ','','',''])
@@ -388,13 +400,13 @@ let qrows=tables['الكلمات'].slice(1)
 tables['توزيع الكلمات']=[['المجموعة','العدد','نقرات سابقة','نقرات حالية','الصافي','ظهور سابق','ظهور حالي'],...[1,16,22].flatMap(j=>[...new Set(qrows.map(r=>r[j]))].map(k=>{let a=qrows.filter(r=>r[j]===k);return [k,a.length,...[3,4,2,5,6].map(i=>sum(a,i))]}))]
 tables['المراكز']=[['نطاق المتوسط','السابق','الحالي','الفرق'],...['1','1–3 (>1)','3–10 (>3)','10–20 (>10)','20–50 (>20)','50–100 (>50)','>100'].map(k=>{let [x,y]=[A,B].map(d=>[...d[0].values()].filter(r=>bucket(r[3])===k).length);return [k,x,y,y-x]})]
 if(daily)tables['الأيام']=[['الفترة','التاريخ','نقرات','ظهور','CTR %','المركز'],...[A,B].flatMap((d,j)=>[...d[5]].map(([k,r])=>[j?'الحالية':'السابقة',k,...r.map(round)]))]
-tables['المصادر']=[['البند','التفاصيل'],['السابق',A.name],['الحالي',B.name],['البراند',terms.join('، ')||'لم يحدد'],...[A,B].flatMap((d,j)=>d.filters.map(r=>[j?'فلتر حالي':'فلتر سابق',r.join(' • ')])),...notes.map(n=>['تنبيه',n]),['المقارنة','اختفيت تعني عدم ورود الصف في التصدير. يعامل كصفر في فروق الأعداد فقط.'],['الفرصة','نقرات تقديرية باستخدام CTR موزون لباقي كلمات الفئة وشريحة المركز الحالية، بحد أدنى 5 كلمات و500 ظهور.'],['الأولوية','P1 خسارة 5 نقرات أو فرصة 10 فأكثر. P2 خسارة 2 أو فرصة 3 أو مراجعة روابط أو 300 ظهور بمركز فوق 3 حتى 20.'],['المراجعة','P3 فرص أصغر. حجم العينة يعتمد على الظهور الحالي. التشخيص مؤشر يحتاج تحققًا.'],['الترتيب','الفرق الموجب في تحسن المركز يعني تقدّمًا. النسب معروضة من 100. لا تجمع مجموعات التوزيع المختلفة.']]
+tables['المصادر']=[['البند','التفاصيل'],['السابق',A.name],['الحالي',B.name],['البراند',terms.join('، ')||'لم يحدد'],...[A,B].flatMap((d,j)=>d.filters.map(r=>[j?'فلتر حالي':'فلتر سابق',r.join(' • ')])),...notes.map(n=>['تنبيه',n]),['المقارنة','اختفيت تعني عدم ورود الصف في التصدير. يعامل كصفر في فروق الأعداد فقط.'],['الفرصة','نقرات تقديرية باستخدام CTR موزون لباقي كلمات الفئة وشريحة المركز الحالية، بحد أدنى 5 كلمات و500 ظهور.'],['الأولوية','P1 خسارة 5 نقرات أو فرصة 10 فأكثر. P2 خسارة 2 أو فرصة 3 أو مراجعة روابط أو 300 ظهور بمركز فوق 3 حتى 20.'],['المطابقة','بنوحّد أشكال الألف والتاء المربوطة والهاء في آخر الكلمة للمطابقة فقط. صفوف كونسول بتفضل بصيغتها الأصلية.'],['التشخيص','بنراجع الترتيب من تراجع مركز كامل. تنبيه تراجع نسبة النقر يحتاج 100 ظهور في كل فترة وأثر مقدّر بنقرتين.'],['المراجعة','P3 فرص أصغر. حجم العينة يعتمد على الظهور الحالي. التشخيص مؤشر يحتاج تحققًا.'],['الترتيب','الفرق الموجب في تحسن المركز يعني تقدّمًا. النسب معروضة من 100. لا تجمع مجموعات التوزيع المختلفة.']]
 $('msg').textContent=notes.filter(x=>/تنبيه|تخطينا|فعّل|عدد الأيام|تتداخل/.test(x)).join('\n')
 $('title1').textContent=daily?'أداء الموقع في النطاق المحدد':'أداء الكلمات المصدّرة'
 $('cards').innerHTML=[0,1,2,4].map(i=>'<article>'+metrics[i]+'<strong>'+v[i].toLocaleString('en-US')+(i===2?'%':'')+'</strong>السابق　'+u[i]+'</article>').join('')+'<article>مهام عاجلة<strong>'+plan.filter(r=>r[1]==='P1').length+'</strong>من '+(plan.length-1)+' مهمة</article>'
 simple(qrows,terms,type,A,B,notes);$('trend').hidden=!daily;let vals=daily?[A,B].flatMap(d=>[...d[5]].map(([k,r])=>[k,r[0],d===A])):tables['توزيع الكلمات'].slice(1,6).filter(r=>['بقيت تظهر','اختفيت','خسران','كسبت','زي ما انتا'].includes(r[0])).map(r=>[r[0],r[1],r[0]==='اختفيت'])
 let max=Math.max(1,...vals.map(r=>r[1]))
-$('trend').innerHTML=(daily?'النقرات اليومية　 •　 السابق بالرمادي ثم الحالي بالأخضر':'حركة الكلمات　 •　'+vals.map(x=>x[0]+' '+x[1]).join('　 |　'))+'<div id=spark>'+vals.map(([k,x,o])=>'<i class="'+(o?'old':'')+'" title="'+esc(k).replaceAll('"','')+' '+x+'" style="height:'+100*x/max+'%"></i>').join('')+'</div>'
+$('trend').innerHTML=(daily?'النقرات اليومية　 •　 السابق بالرمادي ثم الحالي بالبرتقالي':'حركة الكلمات　 •　'+vals.map(x=>x[0]+' '+x[1]).join('　 |　'))+'<div id=spark>'+vals.map(([k,x,o])=>'<i class="'+(o?'old':'')+'" title="'+esc(k).replaceAll('"','')+' '+x+'" style="height:'+100*x/max+'%"></i>').join('')+'</div>'
 $('out').hidden=false;tab('خسران')}
 function tab(k){
 $('hint').textContent=tips[k]||({'تغطية الكلمات':'النسبة من كل الكلمات المعتمدة. صف التغطية بيجمع كل المراكز اللي ظهرت.','كلمة بكلمة':'فلتر المجموعة أو ابحث عن كلمة عشان تشوف خطوتك الجاية.'}[k]||'')
@@ -403,8 +415,8 @@ let top=['خطة العمل',...states,'تغطية الكلمات','كلمة ب�
 for(let n of top){let b=document.createElement('button');b.textContent=n+(n==='تغطية الكلمات'?'':'  '+(tables[n].length-1));b.className=k===n?'active':'';b.onclick=()=>tab(n);$('nav').append(b)}
 let dropdown=document.createElement('select');dropdown.add(new Option('باقي التحليلات',''));for(let n in tables)if(!top.includes(n))dropdown.add(new Option(n,n));dropdown.value=top.includes(k)?'':k;dropdown.onchange=()=>{if(dropdown.value)tab(dropdown.value)};$('nav').append(dropdown)
 $('sel').innerHTML=['الكل',...(k==='كلمة بكلمة'?['أول 3 نتائج','بعد الثالث لحد العاشر','بعد العاشر لحد العشرين','بعد المركز 20','الترتيب غير متاح','مش في الملف الحالي']:k==='خطة العمل'?['P1','P2','P3']:k==='الكلمات'?['خسران','كسبت','بقيت تظهر','اختفيت','زي ما انتا','صفر نقرات','فرصة CTR','تراجع المركز','انخفاض CTR','براند','عام','P1','P2','P3']:[])].map(x=>'<option>'+x+'</option>').join('');$('sel').hidden=$('sel').options.length===1;draw()}
-function draw(limit=80){let [h,...a]=tables[active],s=$('search').value.toLowerCase(),f=$('sel').value
-let z=$('band').selectedIndex;if(z)a=a.filter(r=>z===3?research.has(norm(r[0])):(h.includes('النوع')?r[h.indexOf('النوع')]:tables['الكلمات'].find(x=>x[0]===r[0])?.[16])===$('band').value);a=a.filter(r=>(f==='الكل'||[r[1],r[16],r[22]].includes(f)||String(r[19]??'').includes(f))&&r.join(' ').toLowerCase().includes(s))
+function draw(limit=80){let [h,...a]=tables[active],s=norm($('search').value),f=$('sel').value
+let z=$('band').selectedIndex;if(z)a=a.filter(r=>z===3?research.has(norm(r[0])):(h.includes('النوع')?r[h.indexOf('النوع')]:tables['الكلمات'].find(x=>x[0]===r[0])?.[16])===$('band').value);a=a.filter(r=>(f==='الكل'||[r[1],r[16],r[22]].includes(f)||String(r[19]??'').includes(f))&&norm(r.join(' ')).includes(s))
 if(sort>=0)a.sort((x,y)=>dir*String(x[sort]).localeCompare(String(y[sort]),'ar',{numeric:true})*(typeof x[sort]==='number'&&typeof y[sort]==='number'?0:1)+(typeof x[sort]==='number'&&typeof y[sort]==='number'?dir*(x[sort]-y[sort]):0))
 $('count').textContent=a.length+' صف • اضغط عنوان العمود للترتيب. يشمل التصدير جميع الصفوف.'
 $('grid').innerHTML='<table><tr>'+h.map((v,i)=>'<th onclick="dir=sort==='+i+'?-dir:1;sort='+i+';draw()">'+esc(v)+'</th>').join('')+'</tr>'+a.slice(0,limit).map(r=>(research.has(norm(r[0]))?'<tr class=target>':'<tr>')+r.map(x=>'<td dir="auto" style="color:'+(['P1','خسران'].includes(x)?'#b73442':x==='كسبت'?'#008563':'inherit')+'">'+esc(x)+'</td>').join('')+'</tr>').join('')+'</table>'+(limit<a.length?'<button onclick="draw('+(limit+100)+')">المزيد</button>':'')}
